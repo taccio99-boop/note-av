@@ -16,7 +16,7 @@ const NOMI_STATO = { rosso: 'In ritardo', giallo: 'Indietro', verde: 'In linea',
 function parseScad(s) { const m = /(\d+)\/(\d+)\/(\d+)/.exec(s || ''); return m ? new Date(+m[3], m[2] - 1, +m[1]) : null; }
 
 let D = { settimane: [] }, W, obiettivoOggi, OGGI_D, giac, radice, client = null, avvisiInCoda = [];
-const S = { w: 0, scheda: 'settimana', modo: 'commessa', q: '', stato: null, scad: null, causale: null, chiara: false,
+const S = { w: 0, scheda: 'inizio', modo: 'commessa', q: '', stato: null, scad: null, causale: null, chiara: false,
             aperta: null, giorno: 0, storAperta: null, _focus: false };
 const fotoCache = {};
 
@@ -90,7 +90,7 @@ function filtra(lista) {
 /* --------------------------------------------------------------------------- disegno */
 
 const $ = s => radice.querySelector(s);
-const ICO = { settimana: 'M3 5h18M3 12h18M3 19h12', collaudato: 'M5 13l4 4L19 7', sub: 'M4 7h16M4 12h10M4 17h7', rientri: 'M20 12H6m5-6-6 6 6 6' };
+const ICO = { inizio: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', settimana: 'M3 5h18M3 12h18M3 19h12', collaudato: 'M5 13l4 4L19 7', sub: 'M4 7h16M4 12h10M4 17h7', rientri: 'M20 12H6m5-6-6 6 6 6' };
 const svg = (d, n = 18) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 function foto(r, cls) { return `<div class="${cls}" ${r.fotoP ? `data-foto="${esc(r.fotoP)}"` : ''}>${esc(iniz(r.modello))}</div>`; }
 
@@ -110,7 +110,7 @@ function testata() {
       <button class="tondo" data-tema="1" title="Chiaro / scuro" aria-label="Chiaro o scuro">◐</button>
       <button class="tondo" data-esci="1">Esci</button></div>
   </header>
-  <nav class="schede" role="tablist">${[['settimana', 'Settimana', W.righe.length], ['collaudato', 'Collaudato', oggiColl().giacenza.filter(x => x.giacenza > 0).length], ['sub', 'Sub', null], ['rientri', 'Rientri', null]]
+  <nav class="schede" role="tablist">${[['inizio', 'Inizio', null], ['settimana', 'Settimana', W.righe.length], ['collaudato', 'Collaudato', oggiColl().giacenza.filter(x => x.giacenza > 0).length], ['sub', 'Sub', null], ['rientri', 'Rientri', null]]
     .map(([k, n, c]) => `<button role="tab" aria-selected="${S.scheda === k}" data-s="${k}">${svg(ICO[k])}${n}${c ? `<span class="n">${c}</span>` : ''}</button>`).join('')}</nav>`;
 }
 function saluto() { const h = new Date().getHours(); return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
@@ -134,6 +134,81 @@ function fonteHTML(w) {
     Spedito dai DDT: ${conta('prodotto finito')} di prodotto finito${conta('campioni') ? `, ${conta('campioni')} di campioni Artlab (esclusi)` : ''}${conta('lavorazione') ? `, ${conta('lavorazione')} di lavorazione esterna (esclusi)` : ''}.
     ${w.auto4.length ? `Doppio controllo con lo spedito di Bruna: ${diff.length ? diff.length + ' giorn' + (diff.length > 1 ? 'i' : 'o') + ' con differenze' : 'tutto torna'}.` : ''}
     ${diff.length ? `<details><summary>Vedi le differenze</summary><ul class="modlist">${diff.map(a => `<li><b>${gData(a.giorno)}</b>: Bruna ${fmt(a.auto4)} pz, DDT ${fmt(a.ddt)} pz — ${a.differenze.map(x => `${esc(x.articolo)} (Bruna ${x.auto4}, DDT ${x.ddt}${Object.keys(x.altro || {}).length ? ', ' + Object.entries(x.altro).map(([t, q]) => q + ' ' + t).join(', ') : ''})`).join('; ')}</li>`).join('')}</ul></details>` : ''}</div></div>`;
+}
+
+/* La prima pagina: tre numeri grandi della settimana. Il dettaglio sta nelle altre schede. */
+function vistaInizio() {
+  const notif = invitoNotifiche();
+  if (!W.pdc) return `${notif}<div class="vuota"><h3>Non arrivata mail PDC questa settimana</h3><p>Appena arriva la tua mail «PDC» con l'Excel, READLY fa partire il controllo da solo e ti avvisa.</p></div>`;
+  const T = W._T, sp = W._sp;
+  const V = W.collaudi || [];
+  const coll = V.reduce((a, v) => a + v.pezzi, 0);
+  const collPdc = V.reduce((a, v) => a + v.righe.filter(r => r.pdc).reduce((b, r) => b + r.pezzi, 0), 0);
+  const oggi = W.oggi >= 0 && !W.chiusa ? W.righe.reduce((a, r) => a + (r.sped[W.oggi] || 0), 0) : 0;
+  const ps = Math.min(100, pct(sp, T)), ob = Math.round(obiettivoOggi * 100);
+  const al = W.aggiornato ? new Date(W.aggiornato).toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  return `${notif}
+  <section class="tre">
+    <button class="blocco" data-s="settimana"><span class="l">Pezzi pianificati</span><span class="v">${fmt(T)}</span>
+      <span class="s">su ${W.righe.length} commesse del PDC</span><span class="vai">Vedi le commesse ›</span></button>
+    <button class="blocco coll ${S.origine ? 'su' : ''}" data-origine="1" aria-expanded="${S.origine}"><span class="l">Pezzi collaudati</span><span class="v">${fmt(coll)}</span>
+      <span class="s">conformi nei verbali Gucci della settimana · ${V.length} verbal${V.length === 1 ? 'e' : 'i'}${collPdc < coll ? ` · ${fmt(collPdc)} su commesse del PDC` : ''}</span><span class="vai">${S.origine ? 'Chiudi ▴' : 'Da dove viene questo numero ▾'}</span></button>
+    <button class="blocco sped" data-s="settimana"><span class="l">Pezzi spediti</span><span class="v">${fmt(sp)}</span>
+      <span class="s">${pct(sp, T)}% del piano${oggi ? ` · ${fmt(oggi)} oggi` : ''}</span><span class="vai">Vedi il dettaglio ›</span></button>
+  </section>
+  ${S.origine ? origineHTML(V, coll) : ''}
+  <section class="insieme">
+    <div class="barra"><i class="sp" style="width:${ps}%"></i><span class="ob" style="left:${ob}%"></span></div>
+    <div class="leg"><span><i class="sp"></i>Spedito ${pct(sp, T)}% del piano</span>${W.chiusa ? '' : `<span><i class="ob"></i>Obiettivo di oggi ${ob}%</span>`}</div>
+  </section>
+  ${al ? `<p class="agg">Dati aggiornati ${esc(al)}. Le spedizioni si aggiungono alle 14:30 e alle 17, i collaudi a ogni verbale. Il collaudato ancora da spedire è nella scheda Collaudato.</p>` : ''}`;
+}
+/* L'origine dei «Pezzi collaudati»: i verbali di collaudo Gucci con data nella settimana, i loro Conformi.
+   Tocca un verbale per vedere le commesse. */
+function origineHTML(V, coll) {
+  const descr = {}; W.righe.forEach(r => descr[r.commessa + '|' + r.articolo] = r.descr);
+  return `<section class="origine">
+    <h3>Da dove vengono i ${fmt(coll)} pezzi collaudati</h3>
+    <p class="nota">La somma dei pezzi <b>conformi</b> nei verbali di collaudo Gucci con data in questa settimana (le mail «Creazione Verbale Qualità» lette da READLY). Tocca un verbale per vedere le commesse.</p>
+    ${V.length ? `<table class="lista orig"><thead><tr><th>Verbale</th><th class="nasc">Giorno</th><th class="num">Commesse</th><th class="num">Conformi</th></tr></thead><tbody>
+    ${V.map(v => { const ap = S.origRiga === v.numero;
+      return `<tr class="cliccabile ${ap ? 'ap' : ''}" data-orig="${esc(v.numero)}"><td><b>${ap ? '▾' : '▸'} ${esc(v.numero)}</b><br><span class="sotto solo-tel">${gData(v.data)}</span></td><td class="nasc">${gData(v.data)}</td><td class="num">${v.righe.length}</td><td class="num"><b>${fmt(v.pezzi)}</b></td></tr>
+      ${ap ? `<tr class="storia"><td colspan="4"><ul>${v.righe.slice().sort((a, b) => b.pezzi - a.pezzi).map(r => `<li><span>${esc(r.commessa)}${r.pdc ? '' : ' <span class="pill cuoio">fuori PDC</span>'}</span><span class="sotto">${esc(descr[r.commessa + '|' + r.articolo] || r.articolo)}</span><b>${fmt(r.pezzi)}</b></li>`).join('')}</ul></td></tr>` : ''}`; }).join('')}
+    </tbody><tfoot><tr><td>Totale</td><td class="nasc"></td><td class="num">${V.reduce((a, v) => a + v.righe.length, 0)}</td><td class="num">${fmt(coll)}</td></tr></tfoot></table>`
+    : `<div class="card vuoto">Nessun verbale di collaudo in questa settimana.</div>`}
+    <div class="az"><button class="btn" data-s="collaudato">Collaudato ancora da spedire ›</button></div>
+  </section>`;
+}
+function invitoNotifiche() {
+  const st = statoNotifiche();
+  if (st === 'da-chiedere') return `<div class="invito"><span>🔔</span><div><b>Vuoi un avviso sul telefono quando la pagina si aggiorna?</b> Ti arriva anche a Note Av chiuso: spedizioni di oggi, nuovo collaudo, PDC aggiornato.</div><button class="btn pieno" data-notif="1">Sì, avvisami</button></div>`;
+  if (st === 'ios-home') return `<div class="invito"><span>🔔</span><div><b>Per ricevere gli avvisi sull'iPhone</b> metti prima Note Av sulla schermata Home (Condividi › Aggiungi alla schermata Home) e aprila da lì.</div></div>`;
+  return '';
+}
+
+/* --------------------------------------------------------------------------- notifiche sul telefono */
+
+function statoNotifiche() {
+  const CFG = window.NOTE_AV || {};
+  const ok = CFG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!ok) return /iphone|ipad|ipod/i.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone ? 'ios-home' : 'no';
+  return Notification.permission === 'granted' ? 'attive' : Notification.permission === 'denied' ? 'negate' : 'da-chiedere';
+}
+async function iscriviNotifiche() {
+  if (!client) return;
+  const b = window.NOTE_AV.vapidPublicKey.replace(/-/g, '+').replace(/_/g, '/');
+  const chiave = Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0));
+  const reg = await navigator.serviceWorker.ready;
+  let iscr = await reg.pushManager.getSubscription();
+  if (!iscr) iscr = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chiave });
+  const j = iscr.toJSON();
+  const { error } = await client.rpc('iscrivi_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  if (error) throw error;
+}
+async function chiediNotifiche() {
+  try { if (await Notification.requestPermission() === 'granted') await iscriviNotifiche(); }
+  catch (e) { console.warn('notifiche', e); }
+  disegna();
 }
 
 function vistaSettimana() {
@@ -319,7 +394,7 @@ function disegna() {
     radice.innerHTML = `<div class="wrap"><header class="top"><div><div class="eyebrow">Firenze Moda · Piani di consegna</div><h1>${saluto()}, Benedetta</h1></div><div class="destra"><button class="tondo" data-esci="1">Esci</button></div></header><div class="vuota"><h3>La pagina si sta preparando</h3><p>READLY non ha ancora pubblicato il primo Controllo PDC. Ti avviso appena è pronto.</p></div></div>${veloHTML()}`;
     return;
   }
-  const corpo = { settimana: vistaSettimana, collaudato: vistaCollaudato, sub: vistaSub, rientri: vistaRientri }[S.scheda]();
+  const corpo = { inizio: vistaInizio, settimana: vistaSettimana, collaudato: vistaCollaudato, sub: vistaSub, rientri: vistaRientri }[S.scheda]();
   const pop = $('#tit-velo'); const popAperto = pop && pop.classList.contains('on') ? pop.outerHTML : null;
   radice.innerHTML = `<div class="wrap">${testata()}<main>${corpo}</main></div>${popAperto || veloHTML()}`;
   const q = $('#tit-q'); if (q && S._focus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -345,9 +420,14 @@ async function caricaFoto() {
 /* --------------------------------------------------------------------------- eventi */
 
 function suClic(e) {
+  const o = e.target.closest('[data-orig]');
+  if (o && radice.contains(o)) { S.origRiga = S.origRiga === o.dataset.orig ? null : o.dataset.orig; return disegna(); }
   const b = e.target.closest('button,[data-k],[data-wsel]');
   if (!b || !radice.contains(b)) return;
   if (b.dataset.wsel !== undefined && e.target.closest('.esp')) return;
+  if (b.dataset.notif) { chiediNotifiche(); return; }
+  if (b.dataset.origine) { S.origine = !S.origine; S.origRiga = null; disegna();
+    if (S.origine) { const o = $('.origine'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
   if (b.dataset.chiudi !== undefined) { chiudiPopup(b.dataset.chiudi === 'apri'); return; }
   if (b.dataset.wsel !== undefined) { const i = +b.dataset.wsel; if (i === S.w) { scrollTo({ top: 0, behavior: 'smooth' }); return; } S.storAperta = S.storAperta === i ? null : i; S.aperta = null; return disegna(); }
   if (b.dataset.apriw !== undefined) { scegli(+b.dataset.apriw); disegna(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -464,13 +544,15 @@ window.avviaTitolare = async function (sb) {
   prepararePagina();
   const intro = introControllo();
   try { await ricarica(); } finally { disegna(); await intro.chiudi(); }
+  if (statoNotifiche() === 'attive') iscriviNotifiche().catch(e => console.warn('iscrizione push', e));   // rinnova in silenzio
   await controllaAvvisi().catch(() => {});
   setInterval(() => controllaAvvisi().catch(() => {}), 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaAvvisi().catch(() => {}); });
 };
 
 /* Prova senza Supabase (app\prova_titolare.html): dati e pop-up finti. */
-window.provaTitolare = async function (dati, avvisi) {
+window.provaTitolare = async function (dati, avvisi, finto) {
+  if (finto) client = finto;          // solo la prova: foto lette da file locali
   prepararePagina();
   const intro = introControllo();
   D = { settimane: dati };

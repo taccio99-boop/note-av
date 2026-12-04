@@ -220,6 +220,7 @@ body.titolare.tit-scuro { background:#14120F; }
 #tit .origine .conto .ris b{color:var(--t-blu)}
 #tit .origine .nota{font-size:13px;color:var(--t-muted);margin:12px 2px}
 #tit .origine .sotto{color:var(--t-muted);font-size:12.5px}
+#tit .origine .sotto b.art{color:var(--t-ink2);font-weight:600;font-family:ui-monospace,Consolas,monospace;font-size:12px}
 #tit .origine tr.cliccabile{cursor:pointer}
 #tit .origine tr.cliccabile:hover td{background:var(--t-carta2)}
 #tit .origine tr.storia td{background:var(--t-carta2);padding:8px 14px 12px}
@@ -243,7 +244,8 @@ body.titolare.tit-scuro { background:#14120F; }
   #tit .invito{flex-wrap:wrap}
   #tit .origine .solo-tel{display:inline}
   #tit .origine tr.storia li{grid-template-columns:1fr auto}
-  #tit .origine tr.storia li .sotto{display:none}
+  #tit .origine tr.storia li{padding-bottom:6px}
+  #tit .origine tr.storia li .sotto{grid-column:1/-1;grid-row:2;margin-top:-2px}
 }
 
 @media (max-width:860px){
